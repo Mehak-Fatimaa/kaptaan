@@ -1,0 +1,19 @@
+{
+  "hosting": {
+    "public": "hosting-public",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "rewrites": [
+      {
+        "source": "**",
+        "run": {
+          "serviceId": "kaptaan",
+          "region": "asia-south1"
+        }
+      }
+    ]
+  }
+}

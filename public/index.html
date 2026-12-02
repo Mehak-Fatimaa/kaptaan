@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#0B3D2E" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Kaptaan — کپتان</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Nastaliq+Urdu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="app-shell">
+      <!-- Loading Splash -->
+      <div id="splash-screen" class="screen splash-screen">
+        <div class="brand-mark">کپتان</div>
+        <h1 class="splash-title">Kaptaan</h1>
+        <p class="splash-sub">Loading your schedule...</p>
+      </div>
+
+      <!-- 1. Google Sign-In Screen -->
+      <section id="auth-screen" class="screen auth-screen hidden" aria-label="Sign in">
+        <div class="auth-card">
+          <div class="auth-hero">
+            <div class="logo-circle">
+              <span class="logo-urdu" lang="ur" dir="rtl">کپتان</span>
+            </div>
+            <h1 class="auth-title">Kaptaan</h1>
+            <p class="auth-subtitle" dir="auto">
+              Bolo Urdu, Roman Urdu ya English mein — Kaptaan aap ke tasks aur classes yaad rakhega.
+            </p>
+            <p class="auth-urdu-tagline" lang="ur" dir="rtl">
+              بول کر بتائیں، باقی کپتان سنبھال لے گا
+            </p>
+          </div>
+
+          <div class="feature-pills">
+            <span class="pill">🎙️ Voice → Task</span>
+            <span class="pill">🇵🇰 PKT Urdu Dates</span>
+            <span class="pill">✅ Smart Student List</span>
+          </div>
+
+          <!-- Shown only if FIREBASE_API_KEY is not yet set in .env -->
+          <div id="firebase-setup-box" class="setup-box hidden">
+            <div class="setup-header">
+              <strong>⚡ One-time Firebase Web Config (kaptaan-516512)</strong>
+            </div>
+            <p class="setup-help">
+              Paste your <code>firebaseConfig</code> snippet (or Web <code>apiKey</code>) from
+              <strong>Firebase Console → Project Settings → General → Your apps (Web)</strong>, or
+              add <code>FIREBASE_API_KEY</code> in <code>.env</code>.
+            </p>
+            <textarea
+              id="firebase-config-input"
+              class="setup-textarea"
+              rows="4"
+              placeholder='Paste firebaseConfig = { apiKey: "AIza...", appId: "..." } or just AIza...'
+            ></textarea>
+            <button id="save-firebase-config-btn" type="button" class="btn btn-secondary btn-block">
+              Save Config &amp; Enable Google Sign-In
+            </button>
+          </div>
+
+          <button id="google-signin-btn" type="button" class="btn btn-google btn-block">
+            <svg class="google-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="#EA4335"
+                d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"
+              />
+            </svg>
+            <span>Continue with Google</span>
+          </button>
+
+          <p id="auth-error" class="error-banner hidden" role="alert"></p>
+          <p class="auth-footnote">Any Google / university email works — free &amp; synced.</p>
+        </div>
+      </section>
+
+      <!-- Authenticated App Container -->
+      <div id="main-screen" class="main-layout hidden">
+        <!-- Top Mobile App Bar -->
+        <header class="topbar">
+          <div class="topbar-brand">
+            <div class="topbar-logo" lang="ur" dir="rtl">کپتان</div>
+            <div>
+              <div class="topbar-title">Kaptaan</div>
+              <div id="pkt-date-label" class="topbar-date">Asia/Karachi</div>
+            </div>
+          </div>
+
+          <div class="topbar-user">
+            <img id="user-avatar" class="user-avatar hidden" alt="Profile" referrerpolicy="no-referrer" />
+            <button id="signout-btn" type="button" class="icon-btn" title="Sign out" aria-label="Sign out">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                <polyline points="16 17 21 12 16 7" />
+                <line x1="21" y1="12" x2="9" y2="12" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- VIEW A: HOME SCREEN (Big Mic Center + Confirmation + Aaj ke tasks preview) -->
+        <main id="home-view" class="view-content">
+          <section class="mic-stage" aria-label="Voice Task Input">
+            <p id="mic-greeting" class="mic-greeting">Assalam-o-Alaikum! Bol kar task add karein</p>
+
+            <div class="mic-wrapper">
+              <div id="mic-pulse-ring" class="mic-pulse-ring"></div>
+              <button
+                id="mic-btn"
+                type="button"
+                class="mic-btn"
+                aria-label="Tap to speak task"
+              >
+                <!-- Idle Mic Icon -->
+                <svg id="mic-icon-idle" width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                  <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                  <line x1="12" x2="12" y1="19" y2="22" />
+                </svg>
+                <!-- Recording Stop Square -->
+                <svg id="mic-icon-stop" class="hidden" width="40" height="40" viewBox="0 0 24 24" fill="currentColor">
+                  <rect x="6" y="6" width="12" height="12" rx="3" />
+                </svg>
+                <!-- Processing Spinner -->
+                <div id="mic-spinner" class="spinner hidden"></div>
+              </button>
+            </div>
+
+            <div id="mic-status" class="mic-status">Tap mic &amp; speak in Urdu / English</div>
+            <div id="mic-timer" class="mic-timer hidden">00:00</div>
+
+            <!-- Example Prompts -->
+            <div id="mic-examples" class="mic-examples">
+              <span class="example-chip">"Kal subah 9 baje DBMS quiz hai"</span>
+              <span class="example-chip">"Agle jume tak fee jama karwani hai"</span>
+            </div>
+
+            <!-- Quiet / Library Quick Type Fallback -->
+            <form id="quick-text-form" class="quick-text-form">
+              <input
+                id="quick-text-input"
+                type="text"
+                dir="auto"
+                class="quick-text-input"
+                placeholder="Library mein hain? Yahan likh kar bhi add kar sakte hain..."
+                autocomplete="off"
+              />
+              <button id="quick-text-submit" type="submit" class="quick-send-btn" aria-label="Add task">
+                Add
+              </button>
+            </form>
+          </section>
+
+          <!-- Voice Extraction Confirmation Banner -->
+          <section id="confirmation-card" class="confirmation-card hidden" aria-live="polite">
+            <div class="confirmation-top">
+              <span id="confirmation-badge" class="confirmation-badge">✨ Saved by Kaptaan</span>
+              <button id="dismiss-confirmation-btn" type="button" class="close-mini-btn" aria-label="Dismiss">✕</button>
+            </div>
+            <p id="confirmation-msg" class="confirmation-msg" dir="auto"></p>
+            <div id="confirmation-transcript" class="confirmation-transcript" dir="auto"></div>
+            <div id="confirmation-tasks" class="confirmation-tasks"></div>
+            <div id="conflict-actions" class="modal-actions hidden" style="margin-top:12px;">
+              <button id="conflict-cancel-btn" type="button" class="btn btn-ghost">Cancel</button>
+              <button id="conflict-confirm-btn" type="button" class="btn btn-primary">Haan, save karein</button>
+            </div>
+          </section>
+
+          <p id="voice-error" class="error-banner hidden" role="alert"></p>
+
+          <!-- Aaj ke tasks Preview -->
+          <section class="today-section" aria-label="Aaj ke tasks">
+            <div class="section-header">
+              <div>
+                <h2 class="section-title">Aaj ke tasks</h2>
+                <span class="section-urdu" lang="ur" dir="rtl">آج کے کام</span>
+              </div>
+              <div class="section-header-right">
+                <span id="today-count-badge" class="count-pill">0</span>
+                <button id="see-all-tasks-link" type="button" class="link-btn">Sab dekhein →</button>
+              </div>
+            </div>
+
+            <div id="today-tasks-list" class="task-list"></div>
+          </section>
+        </main>
+
+        <!-- VIEW B: ALL TASKS SCREEN -->
+        <main id="tasks-view" class="view-content hidden">
+          <div class="tasks-header-bar">
+            <div>
+              <h2 class="section-title">All Tasks</h2>
+              <span class="section-urdu" lang="ur" dir="rtl">تمام کام اور شیڈول</span>
+            </div>
+            <div class="filter-tabs" role="tablist">
+              <button type="button" class="filter-chip active" data-filter="all">Sab</button>
+              <button type="button" class="filter-chip" data-filter="pending">Baqi</button>
+              <button type="button" class="filter-chip" data-filter="done">Done</button>
+            </div>
+          </div>
+
+          <div id="all-tasks-list" class="task-list all-tasks-container"></div>
+        </main>
+
+        <!-- VIEW C: CHAT SCREEN -->
+        <main id="chat-view" class="view-content hidden" style="padding-bottom: 0;">
+          <div class="tasks-header-bar">
+            <div>
+              <h2 class="section-title">Kaptaan Chat</h2>
+              <span class="section-urdu" lang="ur" dir="rtl">کپتان سے پوچھیں</span>
+            </div>
+          </div>
+
+          <div id="chat-messages" class="chat-container">
+            <div class="chat-bubble bot">
+              Assalam-o-Alaikum! Main Kaptaan hoon. Puchiye "Aaj kya hai?" ya apna schedule dekhein.
+            </div>
+          </div>
+
+          <form id="chat-form" class="quick-text-form" style="margin-top:auto;">
+            <input
+              id="chat-input"
+              type="text"
+              dir="auto"
+              class="quick-text-input"
+              placeholder="Aaj kya hai? ..."
+              autocomplete="off"
+            />
+            <button type="submit" class="quick-send-btn" aria-label="Send">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="22" y1="2" x2="11" y2="13"></line>
+                <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+              </svg>
+            </button>
+          </form>
+        </main>
+
+        <!-- Bottom Mobile Navigation (3 tabs for Phase 2: Home, Chat, All Tasks) -->
+        <nav class="bottom-nav" aria-label="Primary navigation">
+          <button type="button" class="nav-tab active" data-tab="home">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+              <line x1="12" x2="12" y1="19" y2="22" />
+            </svg>
+            <span>Home</span>
+          </button>
+
+          <button type="button" class="nav-tab" data-tab="chat">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+            </svg>
+            <span>Chat</span>
+          </button>
+
+          <button type="button" class="nav-tab" data-tab="tasks">
+            <div class="nav-icon-wrap">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                <line x1="9" y1="9" x2="17" y2="9" />
+                <line x1="9" y1="14" x2="17" y2="14" />
+                <line x1="9" y1="19" x2="13" y2="19" />
+                <polyline points="5.5 9 6.5 10 8 8" />
+              </svg>
+              <span id="nav-pending-badge" class="nav-badge hidden">0</span>
+            </div>
+            <span>All Tasks</span>
+          </button>
+        </nav>
+      </div>
+
+      <!-- Missed Tasks Modal -->
+      <div id="missed-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="modal-sheet" style="border: 2px solid var(--accent);">
+          <div class="modal-header">
+            <h3 style="color: var(--accent);">Kal wala reh gaya! 😅</h3>
+            <button id="close-missed-modal-btn" type="button" class="icon-btn">✕</button>
+          </div>
+          <p style="font-size: 0.9rem; margin-top: 0; color: var(--text-muted);">Ye tasks guzar gaye hain. Inka kya karna hai?</p>
+          <div id="missed-tasks-list" class="task-list" style="margin-bottom: 16px;"></div>
+          <button id="dismiss-missed-btn" class="btn btn-ghost btn-block">Baad mein dekhunga</button>
+        </div>
+      </div>
+
+      <!-- Edit Task Modal (Bottom Sheet on Mobile) -->
+      <div id="edit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="edit-modal-title">
+        <div class="modal-sheet">
+          <div class="modal-header">
+            <h3 id="edit-modal-title">Task Edit Karein</h3>
+            <button id="close-edit-modal-btn" type="button" class="icon-btn" aria-label="Close">✕</button>
+          </div>
+          <form id="edit-task-form" class="edit-form">
+            <input type="hidden" id="edit-task-id" />
+
+            <label class="field-label" for="edit-task-title">Task Title</label>
+            <input
+              id="edit-task-title"
+              type="text"
+              dir="auto"
+              class="field-input"
+              required
+            />
+
+            <div class="field-row">
+              <div class="field-col">
+                <label class="field-label" for="edit-task-date">Date (PKT)</label>
+                <input id="edit-task-date" type="date" class="field-input" required />
+              </div>
+              <div class="field-col">
+                <label class="field-label" for="edit-task-time">Time (Optional)</label>
+                <input id="edit-task-time" type="time" class="field-input" />
+              </div>
+            </div>
+
+            <label class="field-label" for="edit-task-type">Category</label>
+            <select id="edit-task-type" class="field-input">
+              <option value="study">📚 Study</option>
+              <option value="assignment">📝 Assignment</option>
+              <option value="exam">🎯 Exam / Quiz</option>
+              <option value="class">🏫 Class / Lab</option>
+              <option value="reminder">⏰ Reminder</option>
+              <option value="personal">🏠 Personal</option>
+            </select>
+
+            <div class="modal-actions">
+              <button id="cancel-edit-btn" type="button" class="btn btn-ghost">Cancel</button>
+              <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/js/app.js"></script>
+  </body>
+</html>

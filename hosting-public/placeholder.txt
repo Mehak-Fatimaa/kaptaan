@@ -1,0 +1,1 @@
+Firebase Hosting proxy placeholder so all traffic rewrites to Cloud Run.
