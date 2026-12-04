@@ -845,6 +845,15 @@ body {
   font-weight: 700;
   text-transform: capitalize;
 }
+.timer-duration {
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: #fff4d6;
+  color: #80530a;
+  font-size: 0.72rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
 
 .type-study {
   background: #dbeafe;

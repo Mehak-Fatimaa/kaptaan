@@ -379,6 +379,7 @@ function renderTaskCardHTML(task, showActions = true) {
         <h3 class="${titleClass}" dir="auto">${escapeHtml(task.title)}</h3>
         <div class="task-meta-row">
           <span class="type-badge type-${escapeHtml(typeKey)}">${escapeHtml(typeLabel)}</span>
+          ${task.isTimer && Number(task.timerMinutes) > 0 ? `<span class="timer-duration">⏳ ${escapeHtml(task.timerMinutes)} min timer</span>` : ''}
           ${timeText ? `<span>🕒 ${escapeHtml(timeText)}</span>` : ''}
           ${showActions && task.date ? `<span>📅 ${escapeHtml(formatDateHeading(task.date))}</span>` : ''}
         </div>
