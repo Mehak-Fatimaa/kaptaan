@@ -140,6 +140,8 @@
 
             <div id="mic-status" class="mic-status">Tap mic &amp; speak in Urdu / English</div>
             <div id="mic-timer" class="mic-timer hidden">00:00</div>
+            <button id="enable-notifications-btn" class="notification-opt-in" type="button">🔔 Turn on timer alerts</button>
+            <p id="notification-status" class="notification-status" aria-live="polite">Timer alerts need browser permission. Keep Kaptaan open while a countdown runs.</p>
 
             <!-- Example Prompts -->
             <div id="mic-examples" class="mic-examples">
@@ -223,9 +225,17 @@
             </div>
           </div>
 
+          <div class="chat-suggestions" aria-label="Quick questions">
+            <button type="button" data-chat-prompt="Aaj kya hai?">📅 Aaj ka plan</button>
+            <button type="button" data-chat-prompt="Kal kya karna hai?">🌤️ Kal</button>
+            <button type="button" data-chat-prompt="Agle 3 din ka schedule batao">🗓️ Next 3 days</button>
+            <button type="button" data-chat-prompt="Mere pending exams aur assignments kya hain?">🎯 Exams &amp; assignments</button>
+          </div>
+
           <div id="chat-messages" class="chat-container">
-            <div class="chat-bubble bot">
-              Assalam-o-Alaikum! Main Kaptaan hoon. Puchiye "Aaj kya hai?" ya apna schedule dekhein.
+            <div class="chat-message bot">
+              <span class="chat-avatar bot-avatar" aria-hidden="true">🤖</span>
+              <div class="chat-bubble bot" dir="auto">Assalam-o-Alaikum! Main Kaptaan hoon 🌿<br>Apna schedule poochho—main tumhare saved tasks dekh kar bataunga.</div>
             </div>
           </div>
 

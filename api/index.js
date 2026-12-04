@@ -1,25 +1,5 @@
-import { cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getMessaging } from 'firebase-admin/messaging';
 import { extractTasksFromVoiceOrText, generateChatReply } from '../server/gemini.js';
 import { getPKTNowContext } from '../server/dateContext.js';
-
-// Initialize Firebase Admin globally for the serverless function instance.
-// Use the modular Admin SDK API; the default namespace's `apps` field is not
-// available in every ESM/runtime combination.
-let firebaseAdminApp = getApps()[0] || null;
-if (!firebaseAdminApp) {
-  if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
-    try {
-      const serviceAccount = JSON.parse(Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf8'));
-      firebaseAdminApp = initializeApp({ credential: cert(serviceAccount) });
-      console.log('[FCM] Initialized with Service Account');
-    } catch(e) {
-      console.error('[FCM] Failed to parse FIREBASE_SERVICE_ACCOUNT_BASE64:', e);
-    }
-  } else {
-    console.warn('[FCM] Credentials missing. Timers might not trigger push notifications.');
-  }
-}
 
 export default async function handler(req, res) {
   // Add CORS headers just in case
@@ -82,15 +62,25 @@ messaging.onBackgroundMessage((payload) => {
     vibrate: [200, 100, 200]
   });
 });`;
+    const serviceWorkerWithClick = `${serviceWorker}
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const appWindow = windows.find((client) => new URL(client.url).origin === self.location.origin);
+    if (appWindow) return appWindow.focus();
+    return self.clients.openWindow('/');
+  })());
+});`;
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache');
     res.statusCode = 200;
-    return res.end(serviceWorker);
+    return res.end(serviceWorkerWithClick);
   }
 
   if (route === 'voice-task' && req.method === 'POST') {
     try {
-      const { audioBase64, mimeType, text, fcmToken, existingTasks } = req.body || {};
+      const { audioBase64, mimeType, text, existingTasks } = req.body || {};
 
       if (!audioBase64 && (!text || !String(text).trim())) {
         return res.status(400).json({ error: 'Kuch sunai nahi diya — mic daba kar dobara bolein.' });
@@ -103,30 +93,6 @@ messaging.onBackgroundMessage((payload) => {
         existingTasks: existingTasks || []
       });
 
-      // FCM logic
-      if (Array.isArray(result.tasks)) {
-        result.tasks.forEach(task => {
-          if (task.isTimer && task.timerMinutes > 0 && fcmToken) {
-            if (firebaseAdminApp) {
-              // Note: Serverless environments freeze after response, so setTimeout timers might not fire reliably.
-              // For a Buildathon, this code is kept to show the logic.
-              setTimeout(async () => {
-                try {
-                  await getMessaging(firebaseAdminApp).send({
-                    token: fcmToken,
-                    notification: {
-                      title: 'Kaptaan Timer ⏰',
-                      body: task.title || 'Aap ka time pura ho gaya!'
-                    }
-                  });
-                } catch(e) {
-                  console.error('[FCM] Failed:', e.message);
-                }
-              }, task.timerMinutes * 60 * 1000);
-            }
-          }
-        });
-      }
       return res.status(200).json(result);
     } catch (err) {
       console.error(err);

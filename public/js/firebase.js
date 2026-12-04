@@ -196,6 +196,11 @@ export async function saveExtractedTasks(uid, tasks, transcript = '') {
       date: String(t.date || '').trim(),
       time: String(t.time || '').trim(),
       type: String(t.type || 'personal').trim(),
+      isTimer: Boolean(t.isTimer && Number(t.timerMinutes) > 0),
+      timerMinutes: t.isTimer ? Math.max(1, Number(t.timerMinutes) || 0) : 0,
+      timerDueAt: t.isTimer && Number(t.timerMinutes) > 0
+        ? new Date(Date.now() + Number(t.timerMinutes) * 60_000).toISOString()
+        : '',
       done: false,
       transcript: String(transcript || '').trim(),
       createdAt: serverTimestamp(),

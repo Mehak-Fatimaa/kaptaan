@@ -31,6 +31,8 @@ const state = {
   fcmToken: null,
   pendingConflict: null, // { message, proposedTasks, originalTasks }
   hasCheckedMissedTasks: false,
+  timerHandles: new Map(),
+  notificationRegistration: null,
 };
 
 const recorder = new VoiceRecorder();
@@ -58,6 +60,9 @@ const el = {
   chatForm: document.getElementById('chat-form'),
   chatInput: document.getElementById('chat-input'),
   chatMessages: document.getElementById('chat-messages'),
+  chatSuggestions: document.querySelector('.chat-suggestions'),
+  enableNotificationsBtn: document.getElementById('enable-notifications-btn'),
+  notificationStatus: document.getElementById('notification-status'),
 
   micWrapper: document.querySelector('.mic-wrapper'),
   micBtn: document.getElementById('mic-btn'),
@@ -160,10 +165,10 @@ function addDaysISO(isoDate, deltaDays) {
 
 function formatDateHeading(dateISO) {
   const today = state.pktToday || computeClientPKTToday();
-  if (!dateISO) return 'Bina Tareekh (No Date)';
-  if (dateISO === today) return `Aaj (${dateISO})`;
-  if (dateISO === addDaysISO(today, 1)) return `Kal (${dateISO})`;
-  if (dateISO === addDaysISO(today, 2)) return `Parson (${dateISO})`;
+  if (!dateISO) return 'No date';
+  if (dateISO === today) return `Today (${dateISO})`;
+  if (dateISO === addDaysISO(today, 1)) return `Tomorrow (${dateISO})`;
+  if (dateISO === addDaysISO(today, 2)) return `Day after tomorrow (${dateISO})`;
 
   const [y, m, d] = dateISO.split('-').map(Number);
   if (!y || !m || !d) return dateISO;
@@ -174,7 +179,7 @@ function formatDateHeading(dateISO) {
     day: 'numeric',
     month: 'short',
   }).format(dt);
-  return dateISO < today ? `${formatted} • Guzra hua` : formatted;
+  return dateISO < today ? `${formatted} • Past` : formatted;
 }
 
 function showAuthError(msg) {
@@ -195,6 +200,127 @@ function showVoiceError(msg) {
   }
   el.voiceError.textContent = msg;
   el.voiceError.classList.remove('hidden');
+}
+
+function timerNoticeKey(taskId) {
+  return `kaptaan-timer-fired:${state.user?.uid || 'guest'}:${taskId}`;
+}
+
+async function registerTimerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return null;
+  try {
+    const workerUrl = state.vapidKey ? '/firebase-messaging-sw.js' : '/sw.js';
+    state.notificationRegistration = await navigator.serviceWorker.register(workerUrl);
+    return await navigator.serviceWorker.ready;
+  } catch (error) {
+    console.warn('[Timer] Service worker registration failed:', error);
+    return null;
+  }
+}
+
+function updateNotificationControls() {
+  if (!('Notification' in window)) {
+    el.enableNotificationsBtn?.classList.add('hidden');
+    if (el.notificationStatus) el.notificationStatus.textContent = 'Is browser mein notifications supported nahi hain.';
+    return;
+  }
+  if (Notification.permission === 'granted') {
+    if (el.notificationStatus) el.notificationStatus.textContent = 'Timer alerts on hain. Countdown ke dauran Kaptaan khula rakhein.';
+    if (el.enableNotificationsBtn) {
+      el.enableNotificationsBtn.textContent = '✓ Timer alerts on';
+      el.enableNotificationsBtn.disabled = true;
+    }
+  } else if (Notification.permission === 'denied') {
+    if (el.notificationStatus) el.notificationStatus.textContent = 'Browser settings mein Kaptaan notifications allow karein.';
+    if (el.enableNotificationsBtn) {
+      el.enableNotificationsBtn.textContent = '🔔 Allow in browser settings';
+      el.enableNotificationsBtn.disabled = true;
+    }
+  }
+}
+
+async function enableTimerNotifications() {
+  if (!('Notification' in window)) {
+    updateNotificationControls();
+    return;
+  }
+  try {
+    const permission = Notification.permission === 'default'
+      ? await Notification.requestPermission()
+      : Notification.permission;
+    if (permission === 'granted') {
+      await registerTimerServiceWorker();
+      el.notificationStatus.textContent = 'Timer alerts on hain. Countdown ke dauran Kaptaan khula rakhein.';
+      syncTimerNotifications(state.tasks);
+    }
+    updateNotificationControls();
+  } catch (error) {
+    console.warn('[Timer] Notification permission error:', error);
+    if (el.notificationStatus) el.notificationStatus.textContent = 'Notifications on nahi ho sakin. Browser settings check karein.';
+  }
+}
+
+async function fireTimerNotification(task) {
+  const key = timerNoticeKey(task.id);
+  if (localStorage.getItem(key) || task.done) return;
+  localStorage.setItem(key, '1');
+  const body = /pani|water/i.test(task.title || '')
+    ? 'Pani ka time!'
+    : `${task.title || 'Tumhara reminder'} ka time!`;
+  const options = {
+    body,
+    icon: '/icon.svg',
+    badge: '/icon.svg',
+    tag: `kaptaan-timer-${task.id}`,
+    vibrate: [250, 120, 250],
+  };
+  try {
+    const registration = await registerTimerServiceWorker();
+    if (registration) await registration.showNotification('Kaptaan Timer ⏰', options);
+    else if (Notification.permission === 'granted') new Notification('Kaptaan Timer ⏰', options);
+  } catch (error) {
+    console.warn('[Timer] Could not display notification:', error);
+  }
+}
+
+function syncTimerNotifications(tasks) {
+  const activeIds = new Set((tasks || [])
+    .filter((task) => task.isTimer && task.timerDueAt && !task.done)
+    .map((task) => `${state.user?.uid || 'guest'}:${task.id}`));
+  for (const [key, handle] of state.timerHandles) {
+    if (!activeIds.has(key)) {
+      clearTimeout(handle);
+      state.timerHandles.delete(key);
+    }
+  }
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
+
+  (tasks || []).forEach((task) => {
+    if (!task.isTimer || !task.timerDueAt || task.done || localStorage.getItem(timerNoticeKey(task.id))) return;
+    const key = `${state.user?.uid || 'guest'}:${task.id}`;
+    if (state.timerHandles.has(key)) return;
+    const dueAt = Date.parse(task.timerDueAt);
+    if (!Number.isFinite(dueAt)) return;
+    const remaining = dueAt - Date.now();
+    if (remaining < -30 * 60_000) {
+      localStorage.setItem(timerNoticeKey(task.id), '1');
+      return;
+    }
+    const scheduleNext = (waitMs) => {
+      const nextWait = Math.min(Math.max(0, waitMs), 2_000_000_000);
+      const handle = setTimeout(() => {
+        state.timerHandles.delete(key);
+        const left = dueAt - Date.now();
+        if (left > 1000) {
+          scheduleNext(left);
+        } else {
+          fireTimerNotification(task);
+        }
+      }, nextWait);
+      state.timerHandles.set(key, handle);
+    };
+    scheduleNext(remaining);
+  });
 }
 
 // Screen & Tab Switching
@@ -244,7 +370,7 @@ function renderTaskCardHTML(task, showActions = true) {
         <div class="task-meta-row">
           <span class="type-badge type-${escapeHtml(typeKey)}">${escapeHtml(typeLabel)}</span>
           ${timeText ? `<span>🕒 ${escapeHtml(timeText)}</span>` : ''}
-          ${showActions && task.date ? `<span>📅 ${escapeHtml(task.date)}</span>` : ''}
+          ${showActions && task.date ? `<span>📅 ${escapeHtml(formatDateHeading(task.date))}</span>` : ''}
         </div>
       </div>
 
@@ -477,11 +603,15 @@ async function completeTaskSave(tasksToSave, transcript, confirmMsg) {
       return `
         <div class="saved-mini-item">
           <span class="saved-mini-title" dir="auto">${escapeHtml(t.title)}</span>
-          <span class="saved-mini-meta">${escapeHtml(t.date)}${timeFormatted ? ` • ${escapeHtml(timeFormatted)}` : ''}</span>
+          <span class="saved-mini-meta">${escapeHtml(formatDateHeading(t.date))}${timeFormatted ? ` • ${escapeHtml(timeFormatted)}` : ''}${t.isTimer ? ` • ${t.timerMinutes} min timer` : ''}</span>
         </div>
       `;
     })
     .join('');
+  syncTimerNotifications([...state.tasks, ...savedTasks]);
+  if (savedTasks.some((task) => task.isTimer) && 'Notification' in window && Notification.permission !== 'granted') {
+    el.notificationStatus.textContent = 'Timer save ho gaya. Ring/alert ke liye “Turn on timer alerts” tap karein.';
+  }
 }
 
 async function handleMicTap() {
@@ -537,7 +667,7 @@ function checkMissedTasks() {
   if (missed.length > 0) {
     el.missedTasksList.innerHTML = missed.map(t => `
       <div class="task-card" style="flex-direction:column; padding:10px;">
-        <div class="task-title" style="margin-bottom:8px;">${escapeHtml(t.title)} <span style="font-size:0.75rem;color:var(--danger)">(${escapeHtml(t.date)})</span></div>
+        <div class="task-title" style="margin-bottom:8px;">${escapeHtml(t.title)} <span style="font-size:0.75rem;color:var(--danger)">(${escapeHtml(formatDateHeading(t.date))})</span></div>
         <div class="missed-task-actions">
           <button type="button" class="missed-action-btn" data-action="missed-today" data-id="${escapeHtml(t.id)}">Aaj karunga</button>
           <button type="button" class="missed-action-btn" data-action="missed-tomorrow" data-id="${escapeHtml(t.id)}">Kal</button>
@@ -549,6 +679,49 @@ function checkMissedTasks() {
   }
 }
 
+function appendChatMessage(role, text, { loading = false, error = false } = {}) {
+  const row = document.createElement('div');
+  row.className = `chat-message ${role}`;
+  const avatar = role === 'bot' ? document.createElement('span') : document.createElement('img');
+  avatar.className = role === 'bot' ? 'chat-avatar bot-avatar' : 'chat-avatar user-chat-avatar';
+  if (role === 'bot') {
+    avatar.textContent = '🤖';
+    avatar.setAttribute('aria-hidden', 'true');
+  } else if (state.user?.photoURL) {
+    avatar.src = state.user.photoURL;
+    avatar.alt = state.user.displayName || 'Your profile';
+    avatar.referrerPolicy = 'no-referrer';
+  } else {
+    const fallback = document.createElement('span');
+    fallback.className = 'chat-avatar user-chat-fallback';
+    fallback.textContent = (state.user?.displayName || 'Y').trim().charAt(0).toUpperCase();
+    fallback.setAttribute('aria-label', 'Your profile');
+    row.appendChild(fallback);
+  }
+
+  const bubble = document.createElement('div');
+  bubble.className = `chat-bubble ${role}${loading ? ' loading-bubble' : ''}${error ? ' error-bubble' : ''}`;
+  bubble.dir = 'auto';
+  if (loading) {
+    bubble.textContent = 'Ruko, tumhare tasks jama kar raha hoon';
+    const dots = document.createElement('span');
+    dots.className = 'typing-dots';
+    dots.setAttribute('aria-hidden', 'true');
+    dots.innerHTML = '<i></i><i></i><i></i>';
+    bubble.appendChild(dots);
+  } else {
+    bubble.textContent = text;
+  }
+  if (role === 'bot') row.append(avatar, bubble);
+  else {
+    if (avatar instanceof HTMLImageElement) row.appendChild(avatar);
+    row.appendChild(bubble);
+  }
+  el.chatMessages.appendChild(row);
+  el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+  return row;
+}
+
 // Send Chat Message
 async function handleChatSubmit(e) {
   e.preventDefault();
@@ -557,18 +730,8 @@ async function handleChatSubmit(e) {
 
   el.chatInput.value = '';
   
-  // Add user bubble
-  el.chatMessages.innerHTML += `
-    <div class="chat-bubble user" dir="auto">${escapeHtml(text)}</div>
-  `;
-  el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
-
-  // Add temp loading bubble
-  const loadingId = 'loading-' + Date.now();
-  el.chatMessages.innerHTML += `
-    <div id="${loadingId}" class="chat-bubble bot">Typing...</div>
-  `;
-  el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
+  appendChatMessage('user', text);
+  const loadingRow = appendChatMessage('bot', '', { loading: true });
 
   try {
     const res = await fetch('/api/chat', {
@@ -578,20 +741,14 @@ async function handleChatSubmit(e) {
     });
 
     const data = await res.json();
-    document.getElementById(loadingId).remove();
+    loadingRow.remove();
 
     if (!res.ok) throw new Error(data.error || 'Chat fail.');
-
-    el.chatMessages.innerHTML += `
-      <div class="chat-bubble bot" dir="auto">${escapeHtml(data.reply)}</div>
-    `;
+    appendChatMessage('bot', data.reply || 'Tumhara schedule abhi nahi mil saka.');
   } catch (err) {
-    document.getElementById(loadingId).remove();
-    el.chatMessages.innerHTML += `
-      <div class="chat-bubble bot" style="color:red;" dir="auto">Error: ${escapeHtml(err.message)}</div>
-    `;
+    loadingRow.remove();
+    appendChatMessage('bot', err.message || 'Kaptaan abhi jawab nahi de saka. Dobara try karein.', { error: true });
   }
-  el.chatMessages.scrollTop = el.chatMessages.scrollHeight;
 }
 
 // Delegated Task Actions (Toggle Done, Edit, Delete)
@@ -707,6 +864,14 @@ function bindEvents(serverFirebaseDefaults) {
 
   // Chat Form
   el.chatForm.addEventListener('submit', handleChatSubmit);
+  el.chatSuggestions?.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-chat-prompt]');
+    if (!button) return;
+    el.chatInput.value = button.dataset.chatPrompt;
+    el.chatForm.requestSubmit();
+  });
+  el.enableNotificationsBtn?.addEventListener('click', enableTimerNotifications);
+  updateNotificationControls();
 
   // Filter Chips
   el.filterChips.forEach((chip) => {
@@ -811,6 +976,9 @@ async function bootstrap() {
       if (state.vapidKey) {
         state.fcmToken = await requestFCMToken(state.vapidKey);
       }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        await registerTimerServiceWorker();
+      }
 
       // Update user greeting & avatar
       const firstName = (user.displayName || '').split(' ')[0] || 'Dost';
@@ -831,6 +999,7 @@ async function bootstrap() {
         user.uid,
         (items) => {
           state.tasks = items;
+          syncTimerNotifications(items);
           renderAllViews();
           checkMissedTasks();
         },

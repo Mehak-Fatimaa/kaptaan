@@ -83,11 +83,6 @@ const TASK_RESPONSE_SCHEMA = {
 };
 
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
-const FALLBACK_FLASH_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-flash-latest',
-  'gemini-3-flash-preview',
-];
 
 function buildEndpointUrl(apiKey, model) {
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -99,8 +94,15 @@ async function callGeminiWithFallback(payload) {
     throw new Error('GEMINI_API_KEY is missing in server environment variables.');
   }
 
-  const primary = (process.env.GEMINI_MODEL || 'gemini-3.5-flash').trim();
-  const candidates = [...new Set([primary, ...FALLBACK_FLASH_MODELS])];
+  const primary = (process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite').trim();
+  // Try the fast, cost-efficient stable model first, even if an older preview
+  // model remains configured in the deployment environment.
+  const candidates = [...new Set([
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-flash-latest',
+    primary,
+  ])];
 
   let lastError = null;
   for (const model of candidates) {
@@ -130,15 +132,31 @@ async function callGeminiWithFallback(payload) {
     console.warn(`[Gemini] ${model} busy/unavailable, falling back to next Flash model...`);
   }
 
-  throw lastError || new Error('Gemini API unavailable. Thori der baad dobara try karein.');
+  const reason = String(lastError?.message || '');
+  if (/HTTP (429|500|502|503|504)/.test(reason)) {
+    throw new Error('Kaptaan ka AI abhi busy hai. Thori der baad dobara try karein.');
+  }
+  throw lastError || new Error('Kaptaan abhi jawab nahi de saka. Thori der baad dobara try karein.');
 }
 
 export async function generateChatReply({ text, tasks }) {
   const pkt = getPKTNowContext();
+  const compactTasks = (Array.isArray(tasks) ? tasks : []).slice(0, 60).map((task) => ({
+    title: task.title,
+    date: task.date,
+    time: task.time,
+    type: task.type,
+    done: Boolean(task.done),
+  }));
 
   const systemInstruction = `You are "Kaptaan", a smart, friendly time-management assistant for Pakistani students.
 Users speak in a natural mix of Urdu, Roman Urdu, and Pakistani English.
-Keep replies short, conversational, and text-only (no markdown formatting like bold/italics unless necessary, use emojis).
+Be warm and useful, like a friendly study buddy. Reply in concise Roman Urdu/English. Never answer the schedule in one paragraph. Use this layout when asked about the plan:
+Today — Friday, Dec 4
+• task — time
+Next 3 days
+• task — day, time
+Avoid generic pep talks; give the actual schedule first. Keep the full reply under 90 words.
 
 CURRENT PAKISTAN TIMEZONE REFERENCE:
 - Today (Aaj): ${pkt.todayISO}
@@ -147,11 +165,11 @@ CURRENT PAKISTAN TIMEZONE REFERENCE:
 ${pkt.calendarBlock}
 
 USER'S TASK LIST (JSON):
-${JSON.stringify(tasks, null, 2)}
+${JSON.stringify(compactTasks)}
 
 INSTRUCTIONS:
 1. Answer the user's query based ONLY on the provided task list.
-2. If they ask "aaj kya hai?" (what's today?), list today's pending tasks and briefly mention the next upcoming tasks (next 3 days).
+2. If they ask "aaj kya hai?", list today's pending tasks with times, then list any tasks over the next 3 days under a separate heading. If there are none, say so clearly.
 3. If they ask about a specific date/task, answer accordingly.
 4. Reply in Roman Urdu / English mix. Be encouraging (e.g., "Best of luck!").`;
 
@@ -168,6 +186,7 @@ INSTRUCTIONS:
     ],
     generationConfig: {
       temperature: 0.3,
+      maxOutputTokens: 220,
     },
   });
 
@@ -250,6 +269,7 @@ URDU DATE & TIME RESOLUTION RULES (CRITICAL — FOLLOW STRICTLY):
     ],
     generationConfig: {
       temperature: 0.1,
+      maxOutputTokens: 512,
       responseMimeType: 'application/json',
       responseSchema: TASK_RESPONSE_SCHEMA,
     },

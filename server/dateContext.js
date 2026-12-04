@@ -5,14 +5,14 @@
  * without calendar arithmetic errors.
  */
 
-const URDU_WEEKDAYS = [
-  'Itwar (Sunday)',
-  'Peer (Monday)',
-  'Mangal (Tuesday)',
-  'Budh (Wednesday)',
-  'Jumerat (Thursday)',
-  'Juma (Friday)',
-  'Hafta (Saturday)',
+const ENGLISH_WEEKDAYS = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
 ];
 
 /**
@@ -69,7 +69,7 @@ export function getPKTNowContext(referenceDate = new Date()) {
     return {
       iso: `${y}-${m}-${dd}`,
       weekdayIdx: wIdx,
-      weekdayLabel: URDU_WEEKDAYS[wIdx],
+      weekdayLabel: ENGLISH_WEEKDAYS[wIdx],
     };
   };
 
@@ -84,7 +84,7 @@ export function getPKTNowContext(referenceDate = new Date()) {
     upcoming14Days.push(`+${i}d: ${info.iso} — ${info.weekdayLabel}${tag}`);
   }
 
-  // End of this week ("is hafte ke aakhir tak"): upcoming Sunday (Itwar) of current Mon-Sun week
+  // End of this week ("is hafte ke aakhir tak"): upcoming Sunday of current Mon-Sun week
   const daysUntilSunday = todayWeekdayIndex === 0 ? 0 : 7 - todayWeekdayIndex;
   const endOfThisWeek = addDays(daysUntilSunday).iso;
 
@@ -95,7 +95,7 @@ export function getPKTNowContext(referenceDate = new Date()) {
   return {
     todayISO,
     currentTime24,
-    todayWeekdayLabel: URDU_WEEKDAYS[todayWeekdayIndex],
+    todayWeekdayLabel: ENGLISH_WEEKDAYS[todayWeekdayIndex],
     endOfThisWeek,
     endOfMonthISO,
     calendarBlock: upcoming14Days.join('\n'),
