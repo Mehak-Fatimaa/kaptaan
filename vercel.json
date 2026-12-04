@@ -1,7 +1,10 @@
 {
   "version": 2,
   "rewrites": [
-    { "source": "/firebase-messaging-sw.js", "destination": "/api/sw" },
-    { "source": "/api/(.*)", "destination": "/api/index" }
+    { "source": "/firebase-messaging-sw.js", "destination": "/api/index?route=sw" },
+    { "source": "/api/health", "destination": "/api/index?route=health" },
+    { "source": "/api/client-config", "destination": "/api/index?route=client-config" },
+    { "source": "/api/voice-task", "destination": "/api/index?route=voice-task" },
+    { "source": "/api/chat", "destination": "/api/index?route=chat" }
   ]
 }

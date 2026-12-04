@@ -1,13 +1,17 @@
-import admin from 'firebase-admin';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
 import { extractTasksFromVoiceOrText, generateChatReply } from '../server/gemini.js';
 import { getPKTNowContext } from '../server/dateContext.js';
 
-// Initialize Firebase Admin globally for the serverless function instance
-if (!admin.apps.length) {
+// Initialize Firebase Admin globally for the serverless function instance.
+// Use the modular Admin SDK API; the default namespace's `apps` field is not
+// available in every ESM/runtime combination.
+let firebaseAdminApp = getApps()[0] || null;
+if (!firebaseAdminApp) {
   if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
     try {
       const serviceAccount = JSON.parse(Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf8'));
-      admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+      firebaseAdminApp = initializeApp({ credential: cert(serviceAccount) });
       console.log('[FCM] Initialized with Service Account');
     } catch(e) {
       console.error('[FCM] Failed to parse FIREBASE_SERVICE_ACCOUNT_BASE64:', e);
@@ -30,13 +34,17 @@ export default async function handler(req, res) {
 
   // Parse URL
   const urlObj = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  const pathname = urlObj.pathname;
+  // Vercel rewrites requests to this single function and pass the intended
+  // endpoint through ?route=. Keep the pathname fallback for local/direct calls.
+  let route = urlObj.searchParams.get('route') || urlObj.pathname;
+  if (route.startsWith('/api/')) route = route.slice('/api/'.length);
+  route = route.replace(/^\/+|\/+$/g, '');
 
-  if (pathname === '/api/health') {
+  if (route === 'health') {
     return res.status(200).json({ ok: true, service: 'kaptaan-vercel' });
   }
 
-  if (pathname === '/api/client-config') {
+  if (route === 'client-config') {
     const pkt = getPKTNowContext();
     return res.status(200).json({
       pktToday: pkt.todayISO,
@@ -53,7 +61,34 @@ export default async function handler(req, res) {
     });
   }
 
-  if (pathname === '/api/voice-task' && req.method === 'POST') {
+  if (route === 'sw') {
+    const firebaseConfig = {
+      apiKey: process.env.FIREBASE_API_KEY || '',
+      projectId: process.env.FIREBASE_PROJECT_ID || 'kaptaan-516512',
+      messagingSenderId: process.env.FIREBASE_MESSAGING_SENDER_ID || '',
+      appId: process.env.FIREBASE_APP_ID || '',
+    };
+    const serviceWorker = `
+importScripts('https://www.gstatic.com/firebasejs/11.4.0/firebase-app-compat.js');
+importScripts('https://www.gstatic.com/firebasejs/11.4.0/firebase-messaging-compat.js');
+firebase.initializeApp(${JSON.stringify(firebaseConfig)});
+const messaging = firebase.messaging();
+messaging.onBackgroundMessage((payload) => {
+  const title = payload.notification?.title || 'Kaptaan Timer';
+  self.registration.showNotification(title, {
+    body: payload.notification?.body || 'Aap ka time pura ho gaya!',
+    icon: '/icon.svg',
+    badge: '/icon.svg',
+    vibrate: [200, 100, 200]
+  });
+});`;
+    res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.statusCode = 200;
+    return res.end(serviceWorker);
+  }
+
+  if (route === 'voice-task' && req.method === 'POST') {
     try {
       const { audioBase64, mimeType, text, fcmToken, existingTasks } = req.body || {};
 
@@ -72,12 +107,12 @@ export default async function handler(req, res) {
       if (Array.isArray(result.tasks)) {
         result.tasks.forEach(task => {
           if (task.isTimer && task.timerMinutes > 0 && fcmToken) {
-            if (admin.apps.length > 0) {
+            if (firebaseAdminApp) {
               // Note: Serverless environments freeze after response, so setTimeout timers might not fire reliably.
               // For a Buildathon, this code is kept to show the logic.
               setTimeout(async () => {
                 try {
-                  await admin.messaging().send({
+                  await getMessaging(firebaseAdminApp).send({
                     token: fcmToken,
                     notification: {
                       title: 'Kaptaan Timer ⏰',
@@ -99,7 +134,7 @@ export default async function handler(req, res) {
     }
   }
 
-  if (pathname === '/api/chat' && req.method === 'POST') {
+  if (route === 'chat' && req.method === 'POST') {
     try {
       const { text, tasks } = req.body || {};
       if (!text || !String(text).trim()) {

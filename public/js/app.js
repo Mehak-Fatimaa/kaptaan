@@ -755,7 +755,16 @@ function bindEvents(serverFirebaseDefaults) {
 // Bootstrap Application
 async function bootstrap() {
   try {
-    const cfgRes = await fetch('/api/client-config');
+    const cfgRes = await fetch('/api/client-config', {
+      headers: { Accept: 'application/json' },
+      cache: 'no-store',
+    });
+    if (!cfgRes.ok) {
+      throw new Error(`Backend config request failed (${cfgRes.status}). Vercel API route check karein.`);
+    }
+    if (!(cfgRes.headers.get('content-type') || '').includes('application/json')) {
+      throw new Error('Backend se JSON config nahi mili. Vercel API routes check karein.');
+    }
     const serverData = await cfgRes.json();
 
     state.pktToday = serverData.pktToday || computeClientPKTToday();
@@ -834,7 +843,7 @@ async function bootstrap() {
     });
   } catch (err) {
     console.error('[Bootstrap Error]:', err);
-    showAuthError('App load karne mein masla aaya — page refresh karein.');
+    showAuthError(err?.message || 'App load karne mein masla aaya — page refresh karein.');
     showScreen('auth');
   }
 }

@@ -3,7 +3,8 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import admin from 'firebase-admin';
+import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
 import { extractTasksFromVoiceOrText, generateChatReply } from './gemini.js';
 import { getPKTNowContext } from './dateContext.js';
 
@@ -18,22 +19,26 @@ if (existsSync(envPath) && typeof process.loadEnvFile === 'function') {
   process.loadEnvFile(envPath);
 }
 
-// Initialize Firebase Admin (for Push Notifications)
-if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
+// Initialize Firebase Admin (for Push Notifications) using the modular SDK API.
+let firebaseAdminApp = getApps()[0] || null;
+if (!firebaseAdminApp && process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
   try {
     const serviceAccount = JSON.parse(Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf8'));
-    admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+    firebaseAdminApp = initializeApp({ credential: cert(serviceAccount) });
     console.log('[FCM] Firebase Admin initialized with Service Account JSON.');
   } catch(e) {
     console.error('[FCM] Failed to parse FIREBASE_SERVICE_ACCOUNT_BASE64:', e);
   }
-} else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
-  admin.initializeApp();
+} else if (!firebaseAdminApp && process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+  firebaseAdminApp = initializeApp({ credential: applicationDefault() });
   console.log('[FCM] Firebase Admin initialized via GOOGLE_APPLICATION_CREDENTIALS.');
-} else if (process.env.K_SERVICE) {
-  admin.initializeApp({ projectId: process.env.FIREBASE_PROJECT_ID || 'kaptaan-516512' });
+} else if (!firebaseAdminApp && process.env.K_SERVICE) {
+  firebaseAdminApp = initializeApp({
+    credential: applicationDefault(),
+    projectId: process.env.FIREBASE_PROJECT_ID || 'kaptaan-516512',
+  });
   console.log('[FCM] Firebase Admin initialized via Cloud Run ADC.');
-} else {
+} else if (!firebaseAdminApp) {
   console.warn('[FCM] Firebase Admin credentials missing. Push notifications (timers) will be disabled.');
 }
 
@@ -167,11 +172,11 @@ messaging.onBackgroundMessage((payload) => {
       if (Array.isArray(result.tasks)) {
         result.tasks.forEach(task => {
           if (task.isTimer && task.timerMinutes > 0 && fcmToken) {
-            if (admin.apps.length > 0) {
+            if (firebaseAdminApp) {
               console.log(`[Timer] Scheduling push notification for "${task.title}" in ${task.timerMinutes} minutes.`);
               setTimeout(async () => {
                 try {
-                  await admin.messaging().send({
+                  await getMessaging(firebaseAdminApp).send({
                     token: fcmToken,
                     notification: {
                       title: 'Kaptaan Timer ⏰',
