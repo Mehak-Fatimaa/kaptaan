@@ -91,6 +91,16 @@
 
       <!-- Authenticated App Container -->
       <div id="main-screen" class="main-layout hidden">
+        <aside id="timer-alert" class="timer-alert hidden" role="alert" aria-live="assertive">
+          <div class="timer-alert-icon" aria-hidden="true">⏰</div>
+          <div class="timer-alert-copy">
+            <strong>Timer finished</strong>
+            <span id="timer-alert-task"></span>
+          </div>
+          <button id="timer-alert-stop" class="timer-alert-stop" type="button">Stop &amp; mark done</button>
+          <button id="timer-alert-dismiss" class="timer-alert-dismiss" type="button" aria-label="Dismiss timer alert">×</button>
+        </aside>
+
         <!-- Top Mobile App Bar -->
         <header class="topbar">
           <div class="topbar-brand">

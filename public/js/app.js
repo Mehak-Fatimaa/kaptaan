@@ -34,6 +34,8 @@ const state = {
   timerHandles: new Map(),
   notificationRegistration: null,
   authRestoreTimer: null,
+  activeTimerAlertId: '',
+  pendingTimerDoneId: new URLSearchParams(window.location.search).get('timerDone') || '',
 };
 
 const recorder = new VoiceRecorder();
@@ -67,6 +69,10 @@ const el = {
   chatSuggestions: document.querySelector('.chat-suggestions'),
   enableNotificationsBtn: document.getElementById('enable-notifications-btn'),
   notificationStatus: document.getElementById('notification-status'),
+  timerAlert: document.getElementById('timer-alert'),
+  timerAlertTask: document.getElementById('timer-alert-task'),
+  timerAlertStopBtn: document.getElementById('timer-alert-stop'),
+  timerAlertDismissBtn: document.getElementById('timer-alert-dismiss'),
 
   micWrapper: document.querySelector('.mic-wrapper'),
   micBtn: document.getElementById('mic-btn'),
@@ -206,6 +212,48 @@ function showVoiceError(msg) {
   el.voiceError.classList.remove('hidden');
 }
 
+function showInAppTimerAlert(task) {
+  state.activeTimerAlertId = task.id;
+  el.timerAlertTask.textContent = task.title || 'Tumhara reminder';
+  el.timerAlert.classList.remove('hidden');
+}
+
+function hideInAppTimerAlert() {
+  el.timerAlert.classList.add('hidden');
+  state.activeTimerAlertId = '';
+}
+
+async function markTimerTaskDone(taskId) {
+  if (!state.user || !taskId) return;
+  const task = state.tasks.find((item) => item.id === taskId);
+  if (!task) return;
+  try {
+    if (!task.done) await toggleTaskDone(state.user.uid, taskId, true);
+    hideInAppTimerAlert();
+    if ('serviceWorker' in navigator) {
+      const registration = await navigator.serviceWorker.getRegistration();
+      if (registration) {
+        const notifications = await registration.getNotifications({ tag: `kaptaan-timer-${taskId}` });
+        notifications.forEach((notification) => notification.close());
+      }
+    }
+  } catch (error) {
+    showVoiceError(`Reminder complete nahi ho saka: ${error?.message || 'Dobara try karein.'}`);
+  }
+}
+
+async function applyPendingTimerDone(tasks = state.tasks) {
+  const taskId = state.pendingTimerDoneId;
+  if (!taskId || !state.user) return;
+  const task = tasks.find((item) => item.id === taskId);
+  if (!task) return;
+  state.pendingTimerDoneId = '';
+  const url = new URL(window.location.href);
+  url.searchParams.delete('timerDone');
+  window.history.replaceState({}, '', url);
+  if (!task.done) await markTimerTaskDone(taskId);
+}
+
 function timerNoticeKey(taskId) {
   return `kaptaan-timer-fired:${state.user?.uid || 'guest'}:${taskId}`;
 }
@@ -268,6 +316,8 @@ async function fireTimerNotification(task) {
   const key = timerNoticeKey(task.id);
   if (localStorage.getItem(key) || task.done) return;
   localStorage.setItem(key, '1');
+  showInAppTimerAlert(task);
+  if (!('Notification' in window) || Notification.permission !== 'granted') return;
   const body = /pani|water/i.test(task.title || '')
     ? 'Pani ka time!'
     : `${task.title || 'Tumhara reminder'} ka time!`;
@@ -277,11 +327,16 @@ async function fireTimerNotification(task) {
     badge: '/icon.svg',
     tag: `kaptaan-timer-${task.id}`,
     vibrate: [250, 120, 250],
+    data: { taskId: task.id },
+    actions: [{ action: 'done', title: 'Stop & done' }],
   };
   try {
     const registration = await registerTimerServiceWorker();
     if (registration) await registration.showNotification('Kaptaan Timer ⏰', options);
-    else if (Notification.permission === 'granted') new Notification('Kaptaan Timer ⏰', options);
+    else {
+      const { actions, ...basicOptions } = options;
+      new Notification('Kaptaan Timer ⏰', basicOptions);
+    }
   } catch (error) {
     console.warn('[Timer] Could not display notification:', error);
   }
@@ -297,8 +352,6 @@ function syncTimerNotifications(tasks) {
       state.timerHandles.delete(key);
     }
   }
-  if (!('Notification' in window) || Notification.permission !== 'granted') return;
-
   (tasks || []).forEach((task) => {
     if (!task.isTimer || !task.timerDueAt || task.done || localStorage.getItem(timerNoticeKey(task.id))) return;
     const key = `${state.user?.uid || 'guest'}:${task.id}`;
@@ -888,6 +941,15 @@ function bindEvents(serverFirebaseDefaults) {
     el.chatForm.requestSubmit();
   });
   el.enableNotificationsBtn?.addEventListener('click', enableTimerNotifications);
+  el.timerAlertStopBtn.addEventListener('click', () => markTimerTaskDone(state.activeTimerAlertId));
+  el.timerAlertDismissBtn.addEventListener('click', hideInAppTimerAlert);
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.addEventListener('message', (event) => {
+      if (event.data?.type !== 'kaptaan-timer-done' || !event.data.taskId) return;
+      state.pendingTimerDoneId = event.data.taskId;
+      applyPendingTimerDone();
+    });
+  }
   updateNotificationControls();
 
   // Filter Chips
@@ -1046,6 +1108,7 @@ async function bootstrap() {
           syncTimerNotifications(items);
           renderAllViews();
           checkMissedTasks();
+          applyPendingTimerDone(items);
         },
         (err) => {
           showVoiceError(

@@ -59,17 +59,25 @@ messaging.onBackgroundMessage((payload) => {
     body: payload.notification?.body || 'Aap ka time pura ho gaya!',
     icon: '/icon.svg',
     badge: '/icon.svg',
-    vibrate: [200, 100, 200]
+    vibrate: [200, 100, 200],
+    data: { taskId: payload.data?.taskId || '' },
+    actions: [{ action: 'done', title: 'Stop & done' }]
   });
 });`;
     const serviceWorkerWithClick = `${serviceWorker}
 self.addEventListener('notificationclick', (event) => {
+  const taskId = event.notification.data?.taskId;
+  const markDone = event.action === 'done' && taskId;
   event.notification.close();
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const appWindow = windows.find((client) => new URL(client.url).origin === self.location.origin);
-    if (appWindow) return appWindow.focus();
-    return self.clients.openWindow('/');
+    if (appWindow) {
+      if (markDone) appWindow.postMessage({ type: 'kaptaan-timer-done', taskId });
+      return appWindow.focus();
+    }
+    const target = markDone ? '/?timerDone=' + encodeURIComponent(taskId) : '/';
+    return self.clients.openWindow(target);
   })());
 });`;
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
