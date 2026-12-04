@@ -131,14 +131,17 @@ messaging.onBackgroundMessage((payload) => {
   const notificationTitle = payload.notification.title || 'Kaptaan Timer';
   const notificationOptions = {
     body: payload.notification.body,
-    icon: '/icon.png',
-    badge: '/icon.png',
+    icon: '/icon.svg',
+    badge: '/icon.svg',
     vibrate: [200, 100, 200]
   };
   self.registration.showNotification(notificationTitle, notificationOptions);
 });
       `;
-      res.writeHead(200, { 'Content-Type': 'application/javascript; charset=utf-8' });
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
       return res.end(swCode.trim());
     }
 
@@ -223,12 +226,16 @@ messaging.onBackgroundMessage((payload) => {
       const ext = path.extname(filePath).toLowerCase();
       res.writeHead(200, {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': 'no-cache',
       });
       return res.end(content);
     } catch {
       // SPA fallback
       const indexHtml = await fs.readFile(path.join(publicDir, 'index.html'));
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+      });
       return res.end(indexHtml);
     }
   } catch (err) {
