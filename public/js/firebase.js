@@ -235,6 +235,7 @@ export async function updateTaskFields(uid, taskId, updates) {
   if (updates.date !== undefined) payload.date = String(updates.date).trim();
   if (updates.time !== undefined) payload.time = String(updates.time).trim();
   if (updates.type !== undefined) payload.type = String(updates.type || 'personal').trim();
+  if (updates.timerDueAt !== undefined) payload.timerDueAt = String(updates.timerDueAt || '').trim();
   await updateDoc(ref, payload);
 }
 

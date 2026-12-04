@@ -343,12 +343,13 @@ async function fireTimerNotification(task) {
 }
 
 function syncTimerNotifications(tasks) {
-  const activeIds = new Set((tasks || [])
+  const activeTasksById = new Map((tasks || [])
     .filter((task) => task.isTimer && task.timerDueAt && !task.done)
-    .map((task) => `${state.user?.uid || 'guest'}:${task.id}`));
-  for (const [key, handle] of state.timerHandles) {
-    if (!activeIds.has(key)) {
-      clearTimeout(handle);
+    .map((task) => [`${state.user?.uid || 'guest'}:${task.id}`, task]));
+  for (const [key, timer] of state.timerHandles) {
+    const currentTask = activeTasksById.get(key);
+    if (!currentTask || currentTask.timerDueAt !== timer.dueAt) {
+      clearTimeout(timer.handle);
       state.timerHandles.delete(key);
     }
   }
@@ -374,7 +375,7 @@ function syncTimerNotifications(tasks) {
           fireTimerNotification(task);
         }
       }, nextWait);
-      state.timerHandles.set(key, handle);
+      state.timerHandles.set(key, { handle, dueAt: task.timerDueAt });
     };
     scheduleNext(remaining);
   });
@@ -432,7 +433,7 @@ function renderTaskCardHTML(task, showActions = true) {
         <h3 class="${titleClass}" dir="auto">${escapeHtml(task.title)}</h3>
         <div class="task-meta-row">
           <span class="type-badge type-${escapeHtml(typeKey)}">${escapeHtml(typeLabel)}</span>
-          ${task.isTimer && Number(task.timerMinutes) > 0 ? `<span class="timer-duration">⏳ ${escapeHtml(task.timerMinutes)} min timer</span>` : ''}
+          ${task.isTimer && Number(task.timerMinutes) > 0 && !task.time ? `<span class="timer-duration">⏳ ${escapeHtml(task.timerMinutes)} min timer</span>` : ''}
           ${timeText ? `<span>🕒 ${escapeHtml(timeText)}</span>` : ''}
           ${showActions && task.date ? `<span>📅 ${escapeHtml(formatDateHeading(task.date))}</span>` : ''}
         </div>
@@ -985,10 +986,18 @@ function bindEvents(serverFirebaseDefaults) {
     const date = el.editTaskDate.value;
     const time = el.editTaskTime.value;
     const type = el.editTaskType.value;
+    const task = state.tasks.find((item) => item.id === taskId);
 
     if (!title || !date) return;
     try {
-      await updateTaskFields(state.user.uid, taskId, { title, date, time, type });
+      const updates = { title, date, time, type };
+      if (task?.isTimer && (task.date !== date || task.time !== time)) {
+        updates.timerDueAt = time
+          ? new Date(`${date}T${time}:00+05:00`).toISOString()
+          : new Date(Date.now() + Math.max(1, Number(task.timerMinutes) || 1) * 60_000).toISOString();
+        localStorage.removeItem(timerNoticeKey(taskId));
+      }
+      await updateTaskFields(state.user.uid, taskId, updates);
       closeEditModal();
     } catch (err) {
       showVoiceError(`Task update nahi ho saka: ${err?.message || ''}`);
