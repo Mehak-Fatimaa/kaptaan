@@ -33,6 +33,7 @@ const state = {
   hasCheckedMissedTasks: false,
   timerHandles: new Map(),
   notificationRegistration: null,
+  authRestoreTimer: null,
 };
 
 const recorder = new VoiceRecorder();
@@ -46,6 +47,9 @@ const el = {
   configInput: document.getElementById('firebase-config-input'),
   saveConfigBtn: document.getElementById('save-firebase-config-btn'),
   googleSigninBtn: document.getElementById('google-signin-btn'),
+  googleSigninLabel: document.getElementById('google-signin-label'),
+  googleSigninSpinner: document.getElementById('google-signin-spinner'),
+  splashSubtitle: document.getElementById('splash-subtitle'),
   authError: document.getElementById('auth-error'),
 
   pktDateLabel: document.getElementById('pkt-date-label'),
@@ -328,6 +332,12 @@ function showScreen(name) {
   el.splash.classList.toggle('hidden', name !== 'splash');
   el.authScreen.classList.toggle('hidden', name !== 'auth');
   el.mainScreen.classList.toggle('hidden', name !== 'main');
+}
+
+function setSignInLoading(loading) {
+  el.googleSigninBtn.disabled = loading;
+  el.googleSigninSpinner.classList.toggle('hidden', !loading);
+  el.googleSigninLabel.textContent = loading ? 'Signing you in…' : 'Continue with Google';
 }
 
 function switchTab(tabName) {
@@ -805,10 +815,16 @@ function bindEvents(serverFirebaseDefaults) {
   // Google Sign-In
   el.googleSigninBtn.addEventListener('click', async () => {
     showAuthError('');
+    setSignInLoading(true);
+    el.splashSubtitle.textContent = 'Google account verify kar rahe hain…';
+    showScreen('splash');
     try {
       await signInWithGoogle();
     } catch (err) {
       console.error('[Google Sign-In Error]:', err);
+      localStorage.removeItem('kaptaan_auth_redirect_pending_v1');
+      setSignInLoading(false);
+      showScreen('auth');
       if (err?.code === 'auth/popup-closed-by-user') return;
       if (err?.code === 'auth/unauthorized-domain') {
         showAuthError(
@@ -968,9 +984,36 @@ async function bootstrap() {
 
       if (!user) {
         state.tasks = [];
+        if (localStorage.getItem('kaptaan_auth_redirect_pending_v1') === '1') {
+          el.splashSubtitle.textContent = 'Bas, Google sign-in mukammal kar rahe hain…';
+          showScreen('splash');
+          if (!state.authRestoreTimer) {
+            state.authRestoreTimer = setTimeout(() => {
+              state.authRestoreTimer = null;
+              if (!state.user) {
+                localStorage.removeItem('kaptaan_auth_redirect_pending_v1');
+                setSignInLoading(false);
+                showScreen('auth');
+              }
+            }, 15000);
+          }
+          return;
+        }
+        if (state.authRestoreTimer) {
+          clearTimeout(state.authRestoreTimer);
+          state.authRestoreTimer = null;
+        }
+        setSignInLoading(false);
         showScreen('auth');
         return;
       }
+
+      localStorage.removeItem('kaptaan_auth_redirect_pending_v1');
+      if (state.authRestoreTimer) {
+        clearTimeout(state.authRestoreTimer);
+        state.authRestoreTimer = null;
+      }
+      setSignInLoading(false);
 
       // Initialize FCM and request token
       if (state.vapidKey) {

@@ -26,6 +26,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/11.4.0/firebase-messaging.js';
 
 const LOCAL_STORAGE_CONFIG_KEY = 'kaptaan_firebase_web_config_v1';
+const AUTH_REDIRECT_PENDING_KEY = 'kaptaan_auth_redirect_pending_v1';
 
 let appInstance = null;
 let authInstance = null;
@@ -139,8 +140,14 @@ export async function signInWithGoogle() {
   } catch (err) {
     // Fallback to redirect on strict mobile in-app browsers if popup is blocked
     if (err?.code === 'auth/popup-blocked') {
-      await signInWithRedirect(authInstance, provider);
-      return null;
+      localStorage.setItem(AUTH_REDIRECT_PENDING_KEY, '1');
+      try {
+        await signInWithRedirect(authInstance, provider);
+        return null;
+      } catch (redirectError) {
+        localStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
+        throw redirectError;
+      }
     }
     throw err;
   }
@@ -148,6 +155,7 @@ export async function signInWithGoogle() {
 
 export async function signOutUser() {
   if (!authInstance) return;
+  localStorage.removeItem(AUTH_REDIRECT_PENDING_KEY);
   await signOut(authInstance);
 }
 

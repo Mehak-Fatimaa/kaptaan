@@ -95,6 +95,16 @@ body {
   font-size: 0.95rem;
 }
 
+.splash-loader {
+  width: 27px;
+  height: 27px;
+  margin-top: 22px;
+  border: 3px solid rgba(255, 255, 255, .25);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .8s linear infinite;
+}
+
 /* 1. Auth Screen */
 .auth-screen {
   flex: 1;
@@ -109,9 +119,25 @@ body {
   width: 100%;
   background: var(--surface);
   border-radius: 28px;
-  padding: 28px 22px;
+  padding: 28px 22px 24px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
   text-align: center;
+  border: 1px solid rgba(255, 255, 255, .8);
+  animation: auth-card-in .45s cubic-bezier(.2,.8,.2,1) both;
+}
+
+@keyframes auth-card-in {
+  from { opacity: 0; transform: translateY(10px) scale(.99); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.auth-eyebrow {
+  display: inline-block;
+  margin-bottom: 14px;
+  color: #678076;
+  font-size: .66rem;
+  font-weight: 800;
+  letter-spacing: .16em;
 }
 
 .logo-circle {
@@ -133,10 +159,20 @@ body {
 
 .auth-title {
   margin: 0;
-  font-size: 1.9rem;
+  font-size: 1.8rem;
   font-weight: 800;
   color: var(--primary-dark);
-  letter-spacing: -0.02em;
+  line-height: 1.2;
+  letter-spacing: -0.04em;
+}
+
+.auth-title span { color: var(--primary); }
+
+.auth-hero .logo-circle {
+  width: 68px;
+  height: 68px;
+  border-radius: 21px;
+  margin-bottom: 12px;
 }
 
 .auth-subtitle {
@@ -267,6 +303,17 @@ body {
   margin: 14px 0 0;
   font-size: 0.78rem;
   color: var(--text-muted);
+  line-height: 1.5;
+}
+
+.btn-google:disabled { opacity: .78; cursor: wait; }
+.google-signin-spinner {
+  width: 19px;
+  height: 19px;
+  border: 2px solid rgba(255,255,255,.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .75s linear infinite;
 }
 
 /* Top Bar */

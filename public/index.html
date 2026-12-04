@@ -25,19 +25,21 @@
       <div id="splash-screen" class="screen splash-screen">
         <div class="brand-mark">کپتان</div>
         <h1 class="splash-title">Kaptaan</h1>
-        <p class="splash-sub">Loading your schedule...</p>
+        <div class="splash-loader" aria-hidden="true"></div>
+        <p id="splash-subtitle" class="splash-sub">Loading your schedule...</p>
       </div>
 
       <!-- 1. Google Sign-In Screen -->
       <section id="auth-screen" class="screen auth-screen hidden" aria-label="Sign in">
         <div class="auth-card">
           <div class="auth-hero">
+            <span class="auth-eyebrow">YOUR DAY, IN GOOD HANDS</span>
             <div class="logo-circle">
               <span class="logo-urdu" lang="ur" dir="rtl">کپتان</span>
             </div>
-            <h1 class="auth-title">Kaptaan</h1>
+            <h1 class="auth-title">Apna waqt,<br /><span>Kaptaan ke saath</span></h1>
             <p class="auth-subtitle" dir="auto">
-              Bolo Urdu, Roman Urdu ya English mein — Kaptaan aap ke tasks aur classes yaad rakhega.
+              Bas Urdu, Roman Urdu ya English mein bolo. Tasks aur classes ka plan Kaptaan sambhalega.
             </p>
             <p class="auth-urdu-tagline" lang="ur" dir="rtl">
               بول کر بتائیں، باقی کپتان سنبھال لے گا
@@ -45,9 +47,9 @@
           </div>
 
           <div class="feature-pills">
-            <span class="pill">🎙️ Voice → Task</span>
-            <span class="pill">🇵🇰 PKT Urdu Dates</span>
-            <span class="pill">✅ Smart Student List</span>
+            <span class="pill">🎙️ Add by voice</span>
+            <span class="pill">📅 Smart schedule</span>
+            <span class="pill">🔔 Timely reminders</span>
           </div>
 
           <!-- Shown only if FIREBASE_API_KEY is not yet set in .env -->
@@ -78,11 +80,12 @@
                 d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.2.8 3.9 1.5l2.7-2.6C16.9 3.2 14.7 2.2 12 2.2 6.6 2.2 2.2 6.6 2.2 12s4.4 9.8 9.8 9.8c5.7 0 9.4-4 9.4-9.6 0-.6-.1-1.1-.2-1.6H12z"
               />
             </svg>
-            <span>Continue with Google</span>
+            <span id="google-signin-label">Continue with Google</span>
+            <span id="google-signin-spinner" class="google-signin-spinner hidden" aria-hidden="true"></span>
           </button>
 
           <p id="auth-error" class="error-banner hidden" role="alert"></p>
-          <p class="auth-footnote">Any Google / university email works — free &amp; synced.</p>
+          <p class="auth-footnote">One quick sign-in. Your saved schedule stays synced to your account.</p>
         </div>
       </section>
 
