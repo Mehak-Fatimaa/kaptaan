@@ -84,6 +84,41 @@ const TASK_RESPONSE_SCHEMA = {
 
 const RETRYABLE_STATUS = new Set([429, 500, 502, 503, 504]);
 
+function parseGeminiJson(rawText) {
+  const raw = String(rawText || '').replace(/^\uFEFF/, '').trim();
+  const candidates = [raw];
+  const fenced = raw.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
+  if (fenced?.[1]) candidates.unshift(fenced[1].trim());
+  const firstBrace = raw.indexOf('{');
+  const lastBrace = raw.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    candidates.push(raw.slice(firstBrace, lastBrace + 1));
+  }
+
+  let lastError;
+  for (const candidate of [...new Set(candidates)]) {
+    try {
+      return JSON.parse(candidate);
+    } catch (error) {
+      lastError = error;
+      // Gemini occasionally emits JavaScript-style unquoted keys or trailing commas.
+      const repaired = candidate
+        .replace(/([{,]\s*)([A-Za-z_$][\w$]*)(\s*:)/g, '$1"$2"$3')
+        .replace(/,\s*([}\]])/g, '$1');
+      if (repaired !== candidate) {
+        try {
+          return JSON.parse(repaired);
+        } catch (repairError) {
+          lastError = repairError;
+        }
+      }
+    }
+  }
+
+  console.error('[Gemini] Could not parse task JSON:', lastError?.message, raw.slice(0, 500));
+  throw new Error('AI ka jawab theek format mein nahi aaya. Dobara bol kar try karein.');
+}
+
 function buildEndpointUrl(apiKey, model) {
   return `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 }
@@ -277,7 +312,7 @@ URDU DATE & TIME RESOLUTION RULES (CRITICAL — FOLLOW STRICTLY):
 
   const rawJsonText =
     data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '{}';
-  const parsed = JSON.parse(rawJsonText);
+  const parsed = parseGeminiJson(rawJsonText);
 
   return {
     ...parsed,
